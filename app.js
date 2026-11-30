@@ -11,6 +11,9 @@ import { init as initVolcanoes } from './earth/earth_function/volcanoes/volcanoe
 import { init as initInterior } from './earth/earth_function/interior/interior.js';
 import { init as initEarthquakes } from './earth/earth_function/earthquakes/earthquakes.js';
 import { loadApprovedPhotos, initUploadModal } from './photos/photos.js';
+import { initTopicSwitchers } from './ui/topic-switcher.js';
+
+initTopicSwitchers();
 
 /* ══════════ Scene — 场景、相机、渲染器初始化 ══════════ */
 const TILT = THREE.MathUtils.degToRad(23.4); // 地轴倾斜角度（度）

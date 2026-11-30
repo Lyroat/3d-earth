@@ -818,7 +818,7 @@ test('lazy mode loading honours the latest click, retries failures, and never ac
   assert.equal(retry.active, 'sem'); assert.equal(attempts, 2);
   model.dispose();
 });
-test('mode UI explicitly hides inactive panels and marks exactly one header button as active', () => {
+test('mode UI explicitly hides inactive panels and marks exactly one observation mode choice as active', () => {
   const panels = ['solar', 'solar', 'sem', 'sem'].map(context => ({ dataset: { context }, hidden: false }));
   const buttons = ['solar', 'sem'].map(mode => ({
     dataset: { mode }, attributes: {}, active: false,
@@ -836,6 +836,35 @@ test('mode UI explicitly hides inactive panels and marks exactly one header butt
     assert.equal(buttons.filter(button => button.attributes['aria-pressed'] === 'true').length, 1);
     assert.equal(buttons.find(button => button.attributes['aria-pressed'] === 'true').dataset.mode, mode);
   }
+});
+test('Sun–Earth–Moon is a nested sidebar scope, not a top-level topic or header entry', () => {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const sidebar = html.match(/<aside class="sidebar"[^>]*>[\s\S]*?<\/aside>/)[0];
+  const scope = sidebar.match(/<section class="observation-scope"[\s\S]*?<\/section>/)[0];
+  const sidebarTag = sidebar.match(/<aside[^>]*>/)[0];
+  assert.doesNotMatch(sidebarTag, /data-context|hidden/,
+    'One persistent sidebar owns both scopes and always offers the way back');
+  assert.ok(sidebar.indexOf(scope) < sidebar.indexOf('data-context="solar"'));
+  assert.match(scope, /data-i18n="obs.observationScope">观测范围/);
+  assert.match(scope, /role="group" aria-labelledby="observation-scope-title"/);
+  assert.match(scope, /class="scope-option active" data-mode="solar" aria-pressed="true" data-i18n="obs.fullSolarSystem">完整太阳系/);
+  assert.match(scope, /class="scope-option scope-subset" data-mode="sem" aria-pressed="false" data-i18n="obs.sem">日地月系统观测/);
+  assert.equal([...html.matchAll(/<button[^>]+data-mode=/g)].length, 2,
+    'Only the two sidebar scope choices control scenes, not the parent topic button');
+  for (const region of ['header', 'footer']) {
+    const markup = html.match(new RegExp(`<${region}[\\s\\S]*?<\\/${region}>`))[0];
+    assert.doesNotMatch(markup, /data-mode=|data-i18n="obs.sem"/);
+  }
+  const css = readFileSync(new URL('./system.css', import.meta.url), 'utf8');
+  assert.match(css, /\.observation-scope\{[^}]*position:sticky/);
+  assert.match(css, /\.observation-scope\{[^}]*flex-shrink:0/);
+  assert.match(css, /\.sidebar-context\{[^}]*min-height:0;overflow-y:auto/,
+    'Each mode keeps its own scroll area, without scrolling the shared way back out of view');
+  assert.match(css, /\.scope-option\{[^}]*min-height:2\.75rem/);
+  assert.match(css, /\.scope-subset\{[^}]*margin-left:0\.75rem/);
+  assert.match(css, /\.scope-subset::before\{[^}]*border-left:/);
+  assert.match(css, /\.obs-header \.obs-lang\{margin-left:auto\}/);
+  assert.match(css, /\.obs-header\{height:4\.75rem;flex-wrap:nowrap/);
 });
 test('Earth only links to solar observation; the SEM entry lives inside the unified observatory', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
@@ -870,9 +899,9 @@ test('Earth only links to solar observation; the SEM entry lives inside the unif
     assert.ok(earthIds.has(id), `Missing Earth UI #${id}`);
   }
 });
-test('both sidebars share planet navigation and auxiliary rows, with no emoji in the SEM sidebar', () => {
+test('both sidebar contexts share planet navigation and auxiliary rows, with no emoji in the SEM controls', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  const sidebar = html.match(/<aside[^>]+data-context="sem"[\s\S]*?<\/aside>/)[0];
+  const sidebar = html.match(/<div class="sidebar-context teaching-sidebar"[^>]+data-context="sem"[\s\S]*?<\/aside>/)[0];
   assert.match(html, /id="body-nav" class="body-nav"/);
   assert.match(sidebar, /<nav class="body-nav"/);
   for (const focus of ['sun', 'earth']) {
@@ -906,7 +935,7 @@ test('SEM auxiliary UI events update the scene, persist across mode changes and 
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Control()]));
   const markers = Object.keys(SEASON_ANGLES).map(semMarker => new Control({ semMarker }));
-  const textKeys = ['obs.sem', 'obs.auxiliaryDisplay', 'obs.semLabels', 'obs.semLabelsNote',
+  const textKeys = ['obs.sem', 'obs.observationScope', 'obs.fullSolarSystem', 'obs.auxiliaryDisplay', 'obs.semLabels', 'obs.semLabelsNote',
     'sem.sunCenter', 'sem.earthCenter', 'sem.orbits', 'sem.sunlight',
     'sem.spring', 'sem.summer', 'sem.autumn', 'sem.winter', 'sem.revolution', 'sem.rotation'];
   const texts = textKeys.map(i18n => new Control({ i18n }));
@@ -963,6 +992,8 @@ test('SEM auxiliary UI events update the scene, persist across mode changes and 
       assert.equal(ids.get('sem-sunlight').checked, false);
     }
     assert.equal(t('obs.sem'), '日地月系统观测');
+    assert.equal(t('obs.observationScope'), '观测范围');
+    assert.equal(t('obs.fullSolarSystem'), '完整太阳系');
   } finally {
     mode?.dispose();
     names.forEach((name, i) => {
@@ -973,7 +1004,7 @@ test('SEM auxiliary UI events update the scene, persist across mode changes and 
 });
 
 test('all observatory UI uses relative dimensions without changing CSS-pixel media breakpoints', () => {
-  const paths = ['../../ui/theme.css', '../../ui/earth-ui.css', '../../style.css', './system.css'];
+  const paths = ['../../ui/theme.css', '../../ui/earth-ui.css', '../../ui/topic-switcher.css', '../../style.css', './system.css'];
   for (const path of paths) {
     const css = readFileSync(new URL(path, import.meta.url), 'utf8');
     assert.doesNotMatch(css, /font-size\s*:\s*[\d.]+px\b/, `${path}: no tiny fixed-pixel typography`);

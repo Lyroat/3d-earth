@@ -8,20 +8,28 @@
 <link rel="stylesheet" href="ui/theme.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="ui/earth-ui.css">
+<link rel="stylesheet" href="ui/topic-switcher.css">
 </head>
 <body>
 <div id="loading"><div class="spinner"></div></div>
 
 <header class="obs-header">
   <div class="obs-brand"><span class="obs-symbol">◎</span><div><h1 data-i18n="obs.earthTitle">地球</h1><p>EARTH OBSERVATORY</p></div></div>
-  <nav class="obs-nav" aria-label="探索主题">
-    <button id="tb-earth" aria-current="page" data-i18n="obs.earthExplore">地球探索</button>
-    <a href="Solar_System/system/" data-i18n="obs.solar">太阳系观测</a>
-  </nav>
   <button id="lang-toggle" class="obs-lang" data-i18n="lang.toggle">EN</button>
 </header>
 <footer id="bottom-bar">
-  <div class="earth-footer-label"><strong data-i18n="obs.earthExplore">地球探索</strong><span data-i18n="obs.earthHint">拖拽旋转 · 滚轮缩放 · 双击放大</span></div>
+  <div class="earth-footer-label">
+    <div class="obs-topic-switcher" data-topic-switcher>
+      <button type="button" class="obs-topic-trigger" data-topic-trigger aria-expanded="false" aria-controls="obs-topic-menu" title="切换探索主题" data-i18n-title="obs.chooseTopic">
+        <i class="obs-topic-dot" data-topic="earth" aria-hidden="true"></i><span data-i18n="obs.earthExplore">地球探索</span><i class="obs-topic-chevron" aria-hidden="true"></i>
+      </button>
+      <nav id="obs-topic-menu" class="obs-topic-menu" aria-label="探索主题" hidden>
+        <button type="button" id="tb-earth" aria-current="page"><i class="obs-topic-dot" data-topic="earth" aria-hidden="true"></i><span data-i18n="obs.earthExplore">地球探索</span><span class="obs-topic-check" aria-hidden="true">✓</span></button>
+        <a href="Solar_System/system/"><i class="obs-topic-dot" data-topic="solar" aria-hidden="true"></i><span data-i18n="obs.solar">太阳系观测</span><span class="obs-topic-check" aria-hidden="true">✓</span></a>
+      </nav>
+    </div>
+    <span class="earth-footer-hint" data-i18n="obs.earthHint">拖拽旋转 · 滚轮缩放 · 双击放大</span>
+  </div>
   <button id="pause-btn" title="暂停/继续自转" data-i18n-title="ui.pauseTitle">⏸</button>
   <button class="tb-btn" id="reset-pos-btn" title="位置复原" data-i18n="ui.resetPos" data-i18n-title="ui.resetPosTitle">⊙ 位置复原</button>
   <button class="tb-btn" id="reset-view-btn" title="恢复初始状态" data-i18n="ui.resetView" data-i18n-title="ui.resetViewTitle">↺ 恢复初始</button>

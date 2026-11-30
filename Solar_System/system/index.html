@@ -7,21 +7,26 @@
   <title>太阳系 · 真实比例观测台</title>
   <link rel="stylesheet" href="../../ui/theme.css">
   <link rel="stylesheet" href="./system.css">
+  <link rel="stylesheet" href="../../ui/topic-switcher.css">
 </head>
 <body data-mode="solar">
   <div id="scene" aria-label="可拖拽旋转、滚轮缩放的三维太阳系"></div>
   <div id="labels" data-context="solar"></div>
   <header class="obs-header">
     <div class="obs-brand"><span class="obs-symbol">☉</span><div><h1 data-i18n="obs.solarTitle">太阳系</h1><p>SOLAR SYSTEM OBSERVATORY</p></div></div>
-    <nav class="obs-nav" aria-label="探索主题"><a href="../../index.html" data-i18n="obs.earthExplore">地球探索</a></nav>
-    <div class="mode-switch" role="group" aria-label="切换观测模式">
-      <button data-mode="solar" aria-pressed="true" data-i18n="obs.solar">太阳系观测</button>
-      <button data-mode="sem" aria-pressed="false" data-i18n="obs.sem">日地月系统观测</button>
-    </div>
     <button id="lang-toggle" class="obs-lang" data-i18n="lang.toggle">EN</button>
   </header>
 
-  <aside class="sidebar" data-context="solar" aria-label="太阳系控制">
+  <aside class="sidebar" aria-label="太阳系观测控制">
+    <section class="observation-scope" aria-labelledby="observation-scope-title">
+      <h2 id="observation-scope-title" class="panel-heading" data-i18n="obs.observationScope">观测范围</h2>
+      <div class="scope-options" role="group" aria-labelledby="observation-scope-title">
+        <button type="button" class="scope-option active" data-mode="solar" aria-pressed="true" data-i18n="obs.fullSolarSystem">完整太阳系</button>
+        <button type="button" class="scope-option scope-subset" data-mode="sem" aria-pressed="false" data-i18n="obs.sem">日地月系统观测</button>
+      </div>
+    </section>
+
+    <div class="sidebar-context" data-context="solar">
     <div class="panel-heading"><span>天体导航</span><span class="eyebrow">01 — 10</span></div>
     <p class="subtle nav-help">点击天体，进入跟随观察</p>
     <nav id="body-nav" class="body-nav" aria-label="选择天体"></nav>
@@ -42,9 +47,9 @@
       <label class="switch-row"><span>小行星带 <small>1,600 个示意轨道样本</small></span><input id="toggle-belt" type="checkbox" checked></label>
       <label class="switch-row"><span>小行星定位点 <small>点尺寸不代表岩块大小</small></span><input id="toggle-belt-markers" type="checkbox" checked></label>
     </section>
-  </aside>
+    </div>
 
-  <aside class="sidebar teaching-sidebar" data-context="sem" aria-label="日地月系统观测控制" hidden>
+    <div class="sidebar-context teaching-sidebar" data-context="sem" hidden>
     <div class="panel-heading"><span data-i18n="obs.observeFrom">观察中心</span><span class="eyebrow">01 — 02</span></div>
     <p class="subtle teaching-disclaimer" data-i18n="obs.teachingNote">教学示意比例，不代表实际大小、距离或当前星历。</p>
     <nav class="body-nav" aria-label="选择日地月观察中心">
@@ -74,6 +79,7 @@
       <label class="switch-row"><span data-i18n="sem.autumn">南分点</span><input id="sem-marker-autumn" data-sem-marker="autumn" type="checkbox" checked></label>
       <label class="switch-row"><span data-i18n="sem.winter">南至点</span><input id="sem-marker-winter" data-sem-marker="winter" type="checkbox" checked></label>
     </section>
+    </div>
   </aside>
 
   <main class="view-overlay">
@@ -113,7 +119,17 @@
     <section id="sem-season-card" hidden><button id="sem-close-season" class="lesson-close" aria-label="关闭分至点知识卡片">×</button><div id="sem-season-lesson"></div></section>
   </article>
 
-  <footer class="timeline" data-context="solar">
+  <footer class="timeline" id="observatory-footer">
+    <div class="obs-topic-switcher" data-topic-switcher>
+      <button type="button" class="obs-topic-trigger" data-topic-trigger aria-expanded="false" aria-controls="obs-topic-menu" title="切换探索主题" data-i18n-title="obs.chooseTopic">
+        <i class="obs-topic-dot" data-topic="solar" aria-hidden="true"></i><span data-i18n="obs.solar">太阳系观测</span><i class="obs-topic-chevron" aria-hidden="true"></i>
+      </button>
+      <nav id="obs-topic-menu" class="obs-topic-menu" aria-label="探索主题" hidden>
+        <a href="../../index.html"><i class="obs-topic-dot" data-topic="earth" aria-hidden="true"></i><span data-i18n="obs.earthExplore">地球探索</span><span class="obs-topic-check" aria-hidden="true">✓</span></a>
+        <button type="button" aria-current="page"><i class="obs-topic-dot" data-topic="solar" aria-hidden="true"></i><span data-i18n="obs.solar">太阳系观测</span><span class="obs-topic-check" aria-hidden="true">✓</span></button>
+      </nav>
+    </div>
+    <div class="timeline-context" data-context="solar">
     <div class="time-display"><span class="eyebrow">模拟时刻 / UTC</span><time id="simulation-time">—</time><span id="time-state" class="subtle">实时 · 1 秒 / 秒</span></div>
     <div class="playback">
       <button id="play-pause" aria-label="暂停模拟" title="空格：暂停或继续">Ⅱ</button>
@@ -128,14 +144,15 @@
       <button id="time-now" class="quiet">回到此刻</button>
     </div>
     <form id="date-form"><label class="eyebrow" for="date-input">跳转至 UTC 时刻</label><div><input id="date-input" type="datetime-local" step="1" min="1900-01-01T00:00" max="2100-12-31T23:59:59" required><button type="submit">前往</button></div></form>
-  </footer>
-  <footer class="timeline teaching-timeline" data-context="sem" hidden>
+    </div>
+    <div class="timeline-context teaching-timeline" data-context="sem" hidden>
     <div class="time-display"><span class="eyebrow" data-i18n="obs.teachingTitle">日地月系统观测</span><strong data-i18n="obs.teachingScale">示意比例</strong><span class="subtle" id="sem-time-state">演示运行中</span></div>
     <div class="playback">
       <button id="sem-pause" aria-label="暂停教学演示">Ⅱ</button>
       <label class="teaching-speed"><span class="subtle" data-i18n="obs.teachingSpeed">演示速度</span><input id="sem-speed" type="range" min="0" max="5" step="0.1" value="1"><output id="sem-speed-val" for="sem-speed">1.0×</output></label>
     </div>
     <p class="subtle teaching-footer-note" data-i18n="obs.teachingClock">教学时间独立于太阳系 UTC；切换模式保留各自进度。</p>
+    </div>
   </footer>
   <div id="notice" role="status" aria-live="polite"></div>
   <div id="loading"><span class="loading-orbit"></span><h2>准备观测</h2><p id="loading-text">正在载入星历与行星贴图…</p></div>

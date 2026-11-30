@@ -9,14 +9,17 @@ import { limitCameraZoom } from './zoom-limits.js';
 import { applyModeUI, createModeController } from './mode-controller.js';
 import { getLang, setLang, updateDOM } from '../../i18n/lang.js';
 import { screenSpaceUI } from '../../ui/screen-space.js';
+import { initTopicSwitchers } from '../../ui/topic-switcher.js';
+
+initTopicSwitchers();
 
 const $ = id => document.getElementById(id);
 const header = document.querySelector('.obs-header');
-const solarTimeline = document.querySelector('.timeline[data-context="solar"]');
+const observatoryFooter = document.querySelector('#observatory-footer');
 const rulerLine = document.querySelector('.ruler-line');
 let uiMetrics;
 function refreshUILayout() {
-  const footer = solarTimeline.getBoundingClientRect();
+  const footer = observatoryFooter.getBoundingClientRect();
   uiMetrics = screenSpaceUI(getComputedStyle(document.documentElement).fontSize, {
     height: innerHeight,
     headerBottom: header.getBoundingClientRect().bottom,
@@ -29,7 +32,7 @@ refreshUILayout();
 if (typeof ResizeObserver !== 'undefined') {
   const layoutObserver = new ResizeObserver(refreshUILayout);
   layoutObserver.observe(header);
-  layoutObserver.observe(solarTimeline);
+  layoutObserver.observe(observatoryFooter);
 }
 const textureURLs = {
   Sun: new URL('../textures/sun.jpg', import.meta.url).href,
@@ -568,6 +571,7 @@ function bindEvents() {
     finally { button.disabled = false; }
   });
   document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || document.activeElement?.closest('[data-topic-switcher]')) return;
     if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName)) return;
     if (e.code === 'Space') {
       e.preventDefault();
