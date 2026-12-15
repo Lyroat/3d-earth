@@ -7,6 +7,7 @@ import { init as initEarth, lngLatToVec3 } from './earth/main/earth.js';
 import { init as initMagnetic } from './earth/earth_function/magnetic/magnetic.js';
 import { init as initPlates } from './earth/earth_function/plates/plates.js';
 import { init as initSplit } from './earth/earth_function/plates/split.js';
+import { flushOrbitMotion } from './earth/earth_function/plates/mode-switch.js';
 import { init as initVolcanoes } from './earth/earth_function/volcanoes/volcanoes.js';
 import { init as initInterior } from './earth/earth_function/interior/interior.js';
 import { init as initEarthquakes } from './earth/earth_function/earthquakes/earthquakes.js';
@@ -108,6 +109,8 @@ function resetEarthState(){
   hideKC();
   if(interior && interior.interiorMode) interior.toggleInterior();
   if(magneticMode) toggleMagnetic();
+  plates?.clearPlateHighlight();
+  plates?.clearBoundaryFilter();
   if(boundaryGroup) boundaryGroup.visible = false;
   if(volcanoGroup) volcanoGroup.visible = false;
   if(earthquakeGroup) earthquakeGroup.visible = false;
@@ -120,9 +123,64 @@ function resetEarthState(){
 }
 
 function autoMergeSplit(){
-  if(!split) return;
-  if(split.splitActive) split.toggleSplit();
-  split.forceComplete(earthMat);
+  if(split?.splitActive) split.forceComplete();
+}
+
+/* 3D plates temporarily take over the same scene and camera, never a new page. */
+let plateSceneSnapshot = null;
+const overlayButtonIds = ['ep-show-plates', 'ep-show-volcano', 'ep-show-earthquake'];
+function enterPlateShells(){
+  if(plateSceneSnapshot) return;
+  if(interior?.interiorMode) interior.toggleInterior();
+  if(magneticMode) toggleMagnetic();
+  plateSceneSnapshot = {
+    camera: camera.position.clone(), target: controls.target.clone(), near: camera.near,
+    minDistance: controls.minDistance, maxDistance: controls.maxDistance, enablePan: controls.enablePan,
+    rotation: earth.rotation.y, earthVisible: earth.visible,
+    overlays: [boundaryGroup, volcanoGroup, earthquakeGroup, gridGroup].map(group => group.visible),
+    buttons: overlayButtonIds.map(id => document.getElementById(id).classList.contains('active')),
+    autoRotate, manualPause, savedView,
+    uploadDisplay: document.getElementById('upload-trigger').style.display,
+  };
+  clearTimeout(idleTimer);
+  navAnim = null; savedView = null;
+  autoRotate = false; manualPause = true;
+  controls.enabled = true; controls.enablePan = false;
+  pauseBtn.disabled = true; pauseBtn.textContent = '▶'; pauseBtn.title = t('p.pausedForShells');
+  [boundaryGroup, volcanoGroup, earthquakeGroup, gridGroup].forEach(group => { group.visible = false; });
+  overlayButtonIds.forEach(id => document.getElementById(id).classList.remove('active'));
+  hideKC();
+  ['tooltip', 'cluster-popup', 'upload-trigger'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+  document.body.style.cursor = 'default';
+}
+function leavePlateShells(){
+  if(!plateSceneSnapshot) return;
+  const previous = plateSceneSnapshot;
+  plateSceneSnapshot = null;
+  clearTimeout(idleTimer);
+  earth.visible = previous.earthVisible;
+  earth.rotation.y = previous.rotation;
+  [boundaryGroup, volcanoGroup, earthquakeGroup, gridGroup].forEach((group, index) => {
+    group.visible = previous.overlays[index];
+    group.rotation.y = previous.rotation;
+  });
+  split.splitParent.rotation.y = magneticGroup.rotation.y = previous.rotation;
+  overlayButtonIds.forEach((id, index) => document.getElementById(id).classList.toggle('active', previous.buttons[index]));
+  flushOrbitMotion(controls);
+  camera.position.copy(previous.camera);
+  camera.near = previous.near;
+  camera.updateProjectionMatrix();
+  controls.target.copy(previous.target);
+  controls.minDistance = previous.minDistance;
+  controls.maxDistance = previous.maxDistance;
+  controls.enablePan = previous.enablePan;
+  controls.enabled = true;
+  controls.update();
+  navAnim = null; savedView = previous.savedView;
+  autoRotate = previous.autoRotate; manualPause = previous.manualPause;
+  if(!manualPause && !autoRotate) idleTimer = setTimeout(() => { autoRotate = true; }, 3000);
+  pauseBtn.disabled = false; pauseBtn.textContent = manualPause ? '▶' : '⏸'; pauseBtn.title = t('ui.pauseTitle');
+  document.getElementById('upload-trigger').style.display = previous.uploadDisplay;
 }
 
 /* Navigation */
@@ -165,7 +223,6 @@ const sharedDeps = {
   showKC, hideKC,
   get boundaryGroup(){ return boundaryGroup; },
   get bPairs(){ return plates ? plates.bPairs : []; },
-  get splitBtn(){ return plates ? plates.splitBtn : null; },
   navigateTo, zoomToVolcano, restoreView,
   getInteriorMode: () => interior ? interior.interiorMode : false,
   getMagneticMode: () => magneticMode,
@@ -173,7 +230,10 @@ const sharedDeps = {
   toggleInterior: () => interior && interior.toggleInterior(),
   toggleMagnetic,
   toggleSplit: () => split && split.toggleSplit(),
-  forceCompleteSplit: () => { if(split && split.splitActive){ split.toggleSplit(); split.forceComplete(earthMat); } },
+  selectSplitPlate: id => split?.selectPlate(id),
+  forceCompleteSplit: () => split?.forceComplete(),
+  enterPlateShells, leavePlateShells,
+  showPlateShells: () => { earth.visible = false; },
   interiorHover: (rc,x,y) => interior ? interior.interiorHover(rc,x,y) : false,
   earthquakeHover: (rc,x,y) => earthquake ? earthquake.earthquakeHover(rc,x,y) : false,
   closeAllPanels,
@@ -201,6 +261,7 @@ let boundaryGroup, volcanoGroup, earthquakeGroup, plates, split, volcano, earthq
   boundaryGroup = plates.boundaryGroup;
   volcanoGroup = volcano.volcanoGroup;
   earthquakeGroup = earthquake.earthquakeGroup;
+  split.enable();
 
   /* ══════════ Photos: load approved & wire upload button ══════════ */
   loadApprovedPhotos();
@@ -333,6 +394,7 @@ let boundaryGroup, volcanoGroup, earthquakeGroup, plates, split, volcano, earthq
   /* ══════════ Pause / Reset ══════════ */
   document.getElementById('reset-view-btn').addEventListener('click', () => {
     autoMergeSplit();
+    split.reset();
     resetEarthState();
     volcano.deselectVolcano();
     document.getElementById('earth-panel').classList.add('show');
@@ -342,16 +404,21 @@ let boundaryGroup, volcanoGroup, earthquakeGroup, plates, split, volcano, earthq
     controls.target.set(0,0,0);
     controls.minDistance = 2.0;
     controls.maxDistance = 10;
-    controls.update();navAnim=null;savedView=null;
+    controls.enabled=true;controls.update();navAnim=null;savedView=null;
     autoRotate=true;manualPause=false;pauseBtn.textContent='⏸';
   });
   document.getElementById('reset-pos-btn').addEventListener('click', () => {
+    if(split.splitActive){
+      navAnim=null;savedView=null;controls.enabled=true;
+      earth.rotation.y=0;syncRotY();split.frame();
+      return;
+    }
     earth.rotation.y=0;syncRotY();
     camera.position.set(0,0,3);camera.lookAt(controls.target);
     controls.target.set(0,0,0);
     controls.minDistance = 2.0;
     controls.maxDistance = 10;
-    controls.update();navAnim=null;savedView=null;
+    controls.enabled=true;controls.update();navAnim=null;savedView=null;
   });
 
   pauseBtn.addEventListener('click', () => {
@@ -365,7 +432,7 @@ let boundaryGroup, volcanoGroup, earthquakeGroup, plates, split, volcano, earthq
   /* Double-click Zoom */
   renderer.domElement.addEventListener('dblclick', e => {
     e.preventDefault();
-    if(interior.interiorMode) return;
+    if(interior.interiorMode || split.splitActive) return;
     const mx=(e.clientX/innerWidth)*2-1,my=-(e.clientY/innerHeight)*2+1;
     const rc=new THREE.Raycaster();
     rc.setFromCamera(new THREE.Vector2(mx,my),camera);
@@ -396,6 +463,9 @@ let boundaryGroup, volcanoGroup, earthquakeGroup, plates, split, volcano, earthq
     });
   }
   updateDOM();
+  window.addEventListener('langchange', () => {
+    if(split.splitActive) pauseBtn.title = t('p.pausedForShells');
+  });
 
   /* ══════════ Animate ══════════ */
   // 同步所有叠加层的旋转角度与地球一致
@@ -426,13 +496,13 @@ let boundaryGroup, volcanoGroup, earthquakeGroup, plates, split, volcano, earthq
       camera.position.setFromSpherical(sph);camera.lookAt(controls.target);
       if(done){navAnim=null;controls.enabled=true;controls.update();}
     } else {
-      if(autoRotate && !interior.interiorMode){earth.rotation.y+=0.001;syncRotY();} // 0.001=地球自转速度（弧度/帧）
+      if(autoRotate && !interior.interiorMode && !split.splitActive){earth.rotation.y+=0.001;syncRotY();} // 0.001=地球自转速度（弧度/帧）
       controls.update();
     }
 
-    split.updateSplit(earthMat, boundaryGroup);
+    split.updateSplit();
     volcano.updatePulse(t);
-    volcano.updatePinned();
+    if(!split.splitActive) volcano.updatePinned();
     earthquake.updatePulse(t);
     interior.updateTime(t);
     earthMat.uniforms.uCam.value.copy(camera.position);

@@ -37,6 +37,7 @@
 
 <div id="tooltip"></div>
 <div id="cluster-popup"></div>
+<div id="plate-shell-labels" aria-hidden="true" hidden></div>
 
 <!-- ══ 地球面板（含内容显示 + 地球探索 + 内嵌子面板）══ -->
 <div class="side-panel show" id="earth-panel">
@@ -55,11 +56,44 @@
     <div class="sp-title" data-i18n="ui.explore">地球探索</div>
     <button class="chip ep-explore-btn" id="ep-plates" data-i18n="ui.tectonicPlates">🌍 地球板块</button>
     <div class="ep-sub" id="plates-sub">
-      <div id="split-section"></div>
+      <div class="ep-sub-title" data-i18n="p.viewMode">观察方式</div>
+      <div class="plate-mode-switch" role="group" aria-label="板块观察方式" data-i18n-aria="p.viewMode">
+        <button type="button" class="chip active" data-plate-mode="boundary" aria-pressed="true" data-i18n="p.boundaryMode" disabled>边界分布</button>
+        <button type="button" class="chip" data-plate-mode="shell" aria-pressed="false" data-i18n="p.shellMode" disabled>三维分块</button>
+      </div>
+      <p id="plate-shell-status" class="plate-note" role="status" aria-live="polite" hidden></p>
       <div class="ep-sub-title" data-i18n="ui.plateNav">板块导航</div>
+      <button type="button" id="plate-overview" class="chip" data-i18n="p.allPlates" hidden>查看全部板块</button>
       <div class="sp-grid sp-scroll" id="plate-grid"></div>
-      <div class="ep-sub-title" data-i18n="ui.plateBoundary">板块边界</div>
-      <div class="sp-grid" id="boundary-grid"></div>
+      <div id="plate-shell-settings" hidden>
+        <div class="ep-sub-title" data-i18n="p.shellSettings">分块设置</div>
+        <label class="plate-range-label" for="plate-distance"><span data-i18n="p.distance">分离距离</span><output id="plate-distance-value" for="plate-distance">28%</output></label>
+        <input id="plate-distance" type="range" min="0" max="60" step="1" value="28">
+        <p id="plate-single-hint" class="plate-note" data-i18n="p.singleHint" hidden>单块观察中；查看全部后可调整分离距离。</p>
+        <div class="plate-mode-switch">
+          <button type="button" id="plate-assemble" class="chip" data-i18n="p.assemble">拼合地球</button>
+          <button type="button" id="plate-expand" class="chip" data-i18n="p.expand">展开分块</button>
+        </div>
+        <div class="ep-sub-title" data-i18n="obs.auxiliaryDisplay">辅助显示</div>
+        <label class="plate-check"><input id="plate-texture" type="checkbox" checked><span data-i18n="p.texture">地表纹理</span></label>
+        <label class="plate-check"><input id="plate-names" type="checkbox" checked><span data-i18n="p.names">板块名称</span></label>
+        <label class="plate-check"><input id="plate-micro" type="checkbox" checked><span data-i18n="p.microplates">其他微板块</span></label>
+        <div class="ep-sub-title" data-i18n="p.viewpoint">观察方向</div>
+        <div class="plate-mode-switch">
+          <button type="button" class="chip" data-plate-view="80" data-i18n="p.easternView">欧亚—印度洋</button>
+          <button type="button" class="chip" data-plate-view="-100" data-i18n="p.westernView">美洲—太平洋</button>
+        </div>
+        <p class="plate-note" data-i18n="p.shellNote">点击板块可单独观察；壳层厚度与分离距离为夸张示意，不代表实际厚度或运动方向。</p>
+      </div>
+      <div id="plate-boundary-controls">
+        <div class="ep-sub-title" data-i18n="ui.plateBoundary">板块边界</div>
+        <div class="sp-grid" id="boundary-grid"></div>
+      </div>
+      <details class="plate-group-note">
+        <summary data-i18n="p.groupInfo">分组与数据说明</summary>
+        <p data-i18n="p.groupNote">14 组教学分块：美洲＝南美＋北美，印度洋＝印度＋澳大利亚；索马里与非洲单列。教学合并组不表示单一刚性板块，边界分布仍保留原始模型的实际分界。</p>
+        <p data-i18n="p.source">数据：PB2002 · Peter Bird (2003) · Nordpil / fraxen · ODC-BY 1.0</p>
+      </details>
     </div>
     <button class="chip ep-explore-btn" id="ep-volcano" data-i18n="ui.volcanoDistrib">🌋 火山分布</button>
     <div class="ep-sub" id="volcano-sub">

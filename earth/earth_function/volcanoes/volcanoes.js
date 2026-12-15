@@ -358,6 +358,7 @@ export async function init({ scene, camera, renderer, TILT, lngLatToVec3 }, deps
 
   /* Escape key */
   window.addEventListener('keydown',e=>{
+    if(e.defaultPrevented || deps.getSplitActive()) return;
     if(e.key==='Escape'){
       if (lightboxEl.classList.contains('show')) {
         lightboxEl.classList.remove('show');

@@ -3,29 +3,13 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { t } from '../../../i18n/lang.js';
+import { PLATE_GROUPS, isGroupBoundary } from './plate-groups.js';
 
 const BOUNDARY_R = 1.003; // 边界线离地球表面的高度（1=贴地表，越大越高）
 // 边界类型颜色：c=汇聚(红)、d=离散(绿)、t=转换(黄)、u=未分类(灰)
 const BCOLORS = {c:{main:0xff4444,glow:0xff4444},d:{main:0x44ff88,glow:0x44ff88},t:{main:0xffcc33,glow:0xffcc33},u:{main:0x888888,glow:0x888888}};
 function getTypeLabel(bt) { const map={c:'b.convergent',d:'b.divergent',t:'b.transform',u:'b.unclassified'}; return t(map[bt]||'b.unclassified'); }
 function getPlateName(code) { return t('pn.'+code) || code; }
-
-const PLATES = [
-  {nameKey:'plate.EU',lng:60,lat:50,codes:['EU','SU','BU','AM','YA','ON','OK','AT','AS','BS','MS']},
-  {nameKey:'plate.AF',lng:20,lat:5,codes:['AF','SO']},
-  {nameKey:'plate.AR',lng:45,lat:25,codes:['AR']},
-  {nameKey:'plate.IN',lng:85,lat:-10,codes:['IN','AU']},
-  {nameKey:'plate.PA',lng:-170,lat:0,codes:['PA']},
-  {nameKey:'plate.PS',lng:130,lat:15,codes:['PS']},
-  {nameKey:'plate.JF',lng:-128,lat:45,codes:['JF']},
-  {nameKey:'plate.CO',lng:-100,lat:10,codes:['CO']},
-  {nameKey:'plate.NZ',lng:-82,lat:-15,codes:['NZ']},
-  {nameKey:'plate.SA',lng:-55,lat:-15,codes:['SA']},
-  {nameKey:'plate.NA',lng:-100,lat:45,codes:['NA']},
-  {nameKey:'plate.CA',lng:-75,lat:15,codes:['CA']},
-  {nameKey:'plate.AN',lng:0,lat:-80,codes:['AN']},
-  {nameKey:'plate.SC',lng:-45,lat:-58,codes:['SC']},
-];
 
 function getKcBoundary(key) {
   return { title: t('kc.'+key+'.title'), desc: t('kc.'+key+'.desc'), img: 'earth/earth_function/plates/textures/' + ({c:'汇聚型板块边界',d:'离散型板块边界',t:'转换断层'})[key.split('-')[1]] + '.jpg' };
@@ -73,9 +57,14 @@ export async function init({ scene, TILT, resolution, allLineMats, lngLatToVec3 
       p.glow.material.color.setHex(p.origColor);p.glow.material.linewidth=4;p.glow.material.opacity=0.18; // 发光线默认粗细和透明度
     });
   }
+  function clearBoundaryFilter(){
+    highlightBtype = null;
+    bGrid.querySelectorAll('.chip').forEach(button => button.classList.remove('active'));
+    resetBoundaryColors();
+  }
 
   [{t:'c',c:'#ff4444',lk:'b.convergentChip'},{t:'d',c:'#44ff88',lk:'b.divergentChip'},{t:'t',c:'#ffcc33',lk:'b.transformChip'}].forEach(o => {
-    const btn=document.createElement('div');btn.className='chip';btn.dataset.btype=o.t;
+    const btn=document.createElement('button');btn.type='button';btn.className='chip';btn.dataset.btype=o.t;
     btn.innerHTML=`<span class="cline" style="background:${o.c};box-shadow:0 0 4px ${o.c}"></span><span data-i18n="${o.lk}">${t(o.lk)}</span>`;
     btn.addEventListener('click',e => {
       e.stopPropagation();
@@ -102,22 +91,34 @@ export async function init({ scene, TILT, resolution, allLineMats, lngLatToVec3 
   const pGrid = document.getElementById('plate-grid');
   let highlightPlate = null;
 
+  function setSelectedPlate(id){
+    pGrid.querySelectorAll('button').forEach(button => {
+      const active = Number(button.dataset.plateId) === id;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
   function clearPlateHighlight(){
-    highlightPlate=null;pGrid.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));resetBoundaryColors();
+    highlightPlate=null;setSelectedPlate(null);resetBoundaryColors();
   }
 
-  PLATES.forEach(pl => {
-    const btn=document.createElement('button');btn.className='chip';btn.dataset.i18n=pl.nameKey;btn.textContent=t(pl.nameKey);
+  PLATE_GROUPS.forEach(pl => {
+    const btn=document.createElement('button');btn.type='button';btn.className='chip';btn.dataset.plateId=pl.id;
+    btn.setAttribute('aria-pressed','false');
+    btn.style.setProperty('--plate-color',pl.color);
+    const dot=document.createElement('i');dot.className='plate-nav-dot';dot.setAttribute('aria-hidden','true');
+    const number=document.createElement('span');number.className='plate-nav-number';number.textContent=String(pl.id).padStart(2,'0');number.setAttribute('aria-hidden','true');
+    const name=document.createElement('span');name.dataset.i18n=pl.nameKey;name.textContent=t(pl.nameKey);
+    btn.append(dot,number,name);
     btn.addEventListener('click',e => {
       e.stopPropagation();
-      if(deps.getSplitActive()) deps.forceCompleteSplit();
+      if(deps.getSplitActive()) { deps.selectSplitPlate(pl.id); return; }
       highlightBtype=null;bGrid.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));
-      if(highlightPlate===pl.nameKey){clearPlateHighlight();return;}
-      highlightPlate=pl.nameKey;
-      pGrid.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));
-      btn.classList.add('active');
+      if(highlightPlate===pl.id){clearPlateHighlight();return;}
+      highlightPlate=pl.id;
+      setSelectedPlate(pl.id);
       bPairs.forEach(p => {
-        if(p.plateParts.some(c=>pl.codes.includes(c))){
+        if(isGroupBoundary(p.plateParts,pl.codes)){
           p.main.material.color.set(0x44ff88);p.main.material.linewidth=3.5;p.main.material.opacity=1; // 选中板块边界高亮颜色(绿)和粗细
           p.glow.material.color.set(0x44ff88);p.glow.material.linewidth=8;p.glow.material.opacity=0.35; // 选中板块边界发光线
         } else {p.main.material.opacity=0.1;p.glow.material.opacity=0.02;} // 非选中板块的淡化透明度
@@ -128,15 +129,12 @@ export async function init({ scene, TILT, resolution, allLineMats, lngLatToVec3 
     pGrid.appendChild(btn);
   });
 
-  const splitBtn=document.createElement('button');splitBtn.id='split-btn';splitBtn.dataset.i18n='p.splitPlates';splitBtn.textContent=t('p.splitPlates');
-  splitBtn.addEventListener('click',e=>{e.stopPropagation();deps.toggleSplit();});
-  document.getElementById('split-section').appendChild(splitBtn);
-
   return {
     boundaryGroup,
     bPairs,
-    splitBtn,
     clearPlateHighlight,
+    setSelectedPlate,
+    clearBoundaryFilter,
     resetBoundaryColors,
     get highlightBtype(){ return highlightBtype; },
     set highlightBtype(v){ highlightBtype = v; },

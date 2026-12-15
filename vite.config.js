@@ -41,6 +41,19 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: 'exclude-local-learning',
+      generateBundle(_options, bundle) {
+        for (const output of Object.values(bundle)) {
+          if (output.type !== 'chunk') continue;
+          for (const id of Object.keys(output.modules)) {
+            if (id.replaceAll('\\', '/').includes('/learning/')) {
+              this.error('Exploration tasks are local-only and must not be included in public builds.');
+            }
+          }
+        }
+      },
+    },
+    {
       name: 'copy-static-assets',
       writeBundle() {
         for (const f of STATIC_ASSETS) {

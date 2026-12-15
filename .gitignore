@@ -6,3 +6,6 @@ earth-b64.txt
 bump-b64.txt
 node_modules/
 dist/
+
+# Local-only exploration prototype; do not publish until explicitly approved.
+/learning/
