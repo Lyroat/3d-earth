@@ -7,6 +7,9 @@ import * as THREE from 'three';
 import { PLATE_GROUPS, OTHER_PLATE_ID, isGroupBoundary } from './plate-groups.js';
 import { createShellModel, validateShellData, overviewDistance, platePoint } from './shell-model.js';
 import { createPlateModeSwitch, flushOrbitMotion } from './mode-switch.js';
+import { createSeparationMotion } from './separation-motion.js';
+import { createClassicSplit, CLASSIC_DISTANCE, CLASSIC_STEP } from './classic-split.js';
+import { lngLatToVec3 } from '../../main/earth.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const data = JSON.parse(read('./shell-data.json'));
@@ -101,6 +104,100 @@ test('overview framing accommodates landscape, portrait and the full separation 
       assert.ok(position * Math.sin(halfFov) > 1 + distance);
     }
   }
+});
+
+test('separation motion has the same smooth trajectory and exact endpoints at 30, 60 and 144 Hz', () => {
+  for (const fps of [30, 60, 144]) {
+    let clock = 0;
+    const motion = createSeparationMotion({ now: () => clock });
+    motion.to(.28);
+    assert.equal(motion.value, 0);
+    let previous = 0;
+    for (let frame = 1; frame <= fps; frame++) {
+      clock = frame * 1000 / fps;
+      motion.update();
+      assert.ok(motion.value >= previous && motion.value <= .28);
+      previous = motion.value;
+      if (frame === fps / 2) assert.ok(Math.abs(motion.value - .14) < 1e-12);
+    }
+    assert.equal(motion.value, .28);
+    assert.equal(motion.moving, false);
+    motion.to(0);
+    clock += 500;
+    assert.ok(Math.abs(motion.update() - .14) < 1e-12);
+    clock += 500;
+    assert.equal(motion.update(), 0);
+    assert.equal(motion.moving, false);
+  }
+});
+
+test('reversing and scrubbing cancel old separation targets without jumps or delayed movement', () => {
+  let clock = 0;
+  const motion = createSeparationMotion({ now: () => clock });
+  motion.to(.6);
+  clock = 400;
+  const middle = motion.update();
+  motion.to(0);
+  assert.equal(motion.value, middle);
+  clock += 300;
+  assert.ok(motion.update() < middle);
+  const returning = motion.value;
+  motion.to(.28);
+  assert.equal(motion.value, returning);
+  clock += 2000; // Backgrounded tabs settle at the endpoint without overshoot.
+  assert.equal(motion.update(), .28);
+  motion.to(0);
+  clock += 200;
+  motion.reset(.47);
+  assert.equal(motion.moving, false);
+  clock += 2000;
+  assert.equal(motion.update(), .47);
+});
+
+test('classic split restores the original outline styling, 1.2-radius offsets and globe fade, keeping Somalia separate', () => {
+  const allLineMats = [];
+  const model = createClassicSplit(data, {
+    resolution: new THREE.Vector2(1440, 900), allLineMats, lngLatToVec3,
+    nameFor: group => group.nameKey,
+    makeLabel: () => new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.Texture() })),
+  });
+  try {
+    assert.equal(CLASSIC_DISTANCE, 1.2);
+    assert.equal(CLASSIC_STEP, .018);
+    assert.equal(model.pieces.length, 14);
+    assert.equal(allLineMats.length, 28);
+    assert.equal(model.update(0), 1);
+    assert.ok(model.pieces.every(piece => piece.object.position.length() === 0));
+    assert.ok(Math.abs(model.update(.5) - .7) < 1e-10);
+    for (const piece of model.pieces) {
+      assert.ok(Math.abs(piece.object.position.length() - .6) < 1e-10);
+      const [main, glow] = piece.object.children;
+      assert.ok(main.isLineSegments2 && glow.isLineSegments2);
+      assert.equal(main.material.linewidth, 2.5);
+      assert.equal(main.material.opacity, .85);
+      assert.equal(glow.material.linewidth, 6);
+      assert.equal(glow.material.opacity, .2);
+      assert.equal(glow.material.depthWrite, false);
+      assert.equal(piece.label.scale.x, .4);
+      assert.equal(piece.label.scale.y, .1);
+      const source = data.groups.find(group => group.id === piece.id);
+      assert.equal(main.geometry.attributes.instanceStart.count, source.edges.length);
+    }
+    assert.equal(model.pieces[13].group.codes[0], 'SO');
+    assert.notEqual(model.pieces[13].group.color, model.pieces[1].group.color);
+    assert.equal(model.update(1), .4);
+    assert.ok(model.pieces.every(piece => Math.abs(piece.object.position.length() - 1.2) < 1e-10));
+    const label = model.pieces[13].label;
+    model.updateNames();
+    assert.notEqual(model.pieces[13].label, label);
+    assert.ok(model.pieces[13].label.position.equals(label.position));
+  } finally { model.dispose(); }
+  assert.equal(allLineMats.length, 0);
+  assert.throws(() => createClassicSplit(data, {
+    resolution: new THREE.Vector2(1440, 900), allLineMats, lngLatToVec3,
+    nameFor: group => group.nameKey, makeLabel() { throw new Error('Canvas unavailable'); },
+  }), /Canvas unavailable/);
+  assert.equal(allLineMats.length, 0);
 });
 
 test('cancelled lazy loads cannot activate shells after returning to another Earth feature', async () => {
@@ -222,18 +319,27 @@ test('the actual app handoff restores camera, overlay visibility, rotation and p
     assert.equal(element('ep-show-plates').classList.contains('active'), true);
     if (!wasAuto && !wasPaused) { resumeIdle(); assert.equal(context.autoRotate, true); }
   }
+  context.enterPlateShells();
+  camera.position.set(.8, .6, 4.2); controls.target.set(.2, .1, -.1); earth.rotation.y = .3;
+  context.leavePlateShells({ preserveView: true });
+  assert.ok(camera.position.equals(new THREE.Vector3(.8, .6, 4.2)));
+  assert.ok(controls.target.equals(new THREE.Vector3(.2, .1, -.1)));
+  assert.equal(earth.rotation.y, .3);
+  assert.equal(controls.enablePan, true);
 });
 
 test('public UI provides same-page modes, shared navigation, auxiliary settings and honest scientific notes', () => {
   const html = read('../../../index.html');
   for (const id of ['plate-shell-settings', 'plate-shell-labels', 'plate-boundary-controls',
-    'plate-distance', 'plate-texture', 'plate-names', 'plate-micro', 'plate-overview']) {
+    'plate-distance', 'plate-texture', 'plate-names', 'plate-micro', 'plate-overview',
+    'plate-classic-controls', 'split-btn']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(html, /data-plate-mode="boundary"[^>]*aria-pressed="true"/);
   assert.match(html, /data-plate-mode="shell"[^>]*aria-pressed="false"/);
   assert.match(html, /壳层厚度与分离距离为夸张示意/);
   assert.match(html, /教学合并组不表示单一刚性板块/);
+  assert.match(html, /原版动效：彩色轮廓向外分离，地球渐隐/);
   assert.doesNotMatch(html, /exports\/plates_3d|<iframe|id="split-section"/);
   const split = read('./split.js');
   assert.match(split, /import\('\.\/shell-model\.js'\)/);
@@ -242,7 +348,9 @@ test('public UI provides same-page modes, shared navigation, auxiliary settings 
 });
 function sourceSafe() { return read('../../../app.js'); }
 
-test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and repeatedly returns to boundaries', async () => {
+test('actual split UI keeps classic outlines separate from shells, supports interruption, and restores state', async t => {
+  let clock = 0, reducedMotion = false;
+  t.mock.method(performance, 'now', () => clock);
   class Element extends EventTarget {
     constructor() {
       super();
@@ -279,8 +387,18 @@ test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and rep
     globalThis.localStorage = { getItem: () => 'zh', setItem() {} };
     globalThis.innerWidth = 1440; globalThis.innerHeight = 900;
     globalThis.window = new EventTarget();
+    window.matchMedia = () => ({ matches: reducedMotion });
     globalThis.document = {
-      getElementById: $, createElement: () => new Element(),
+      getElementById: $,
+      createElement(tag) {
+        if (tag !== 'canvas') return new Element();
+        return {
+          getContext: () => ({
+            measureText: text => ({ width: text.length * 18 }),
+            beginPath() {}, moveTo() {}, arcTo() {}, fill() {}, stroke() {}, fillText() {},
+          }),
+        };
+      },
       querySelector: selector => selector === '.earth-footer-hint' ? $('footer-hint') : $('mode-group'),
       querySelectorAll(selector) {
         if (selector === '[data-plate-mode]') return modeButtons;
@@ -302,10 +420,14 @@ test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and rep
       update() { camera.lookAt(this.target); camera.updateMatrixWorld(); },
     };
     const { init } = await import('./split.js');
+    const boundaryGroup = new THREE.Group(), gridGroup = new THREE.Group(), allLineMats = [];
+    const earthMat = { uniforms: { uOpacity: { value: 1 } } };
     const split = await init({
       scene: new THREE.Scene(), camera, controls, TILT: .408,
+      resolution: new THREE.Vector2(1440, 900), allLineMats, lngLatToVec3,
       renderer: { capabilities: { maxTextureSize: 8192, getMaxAnisotropy: () => 16 } },
     }, {
+      boundaryGroup, gridGroup, earthMat,
       plates: { clearPlateHighlight() {}, clearBoundaryFilter() {}, setSelectedPlate(id) { selectedId = id; } },
       enterPlateShells() { entered++; }, showPlateShells() { earthVisible = false; },
       leavePlateShells() { left++; earthVisible = true; },
@@ -323,6 +445,18 @@ test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and rep
     assert.equal(modeButtons[1].attributes['aria-pressed'], 'true');
     const root = split.splitParent.children[0];
     const pieces = root.children.slice(1);
+    const tick = ms => { clock += ms; split.updateSplit(clock); };
+    const radius = () => pieces[13].position.length();
+    assert.ok(pieces.every(piece => piece.position.length() === 0));
+    const openingCamera = camera.position.clone();
+    tick(500);
+    assert.ok(Math.abs(radius() - .14) < 1e-7);
+    assert.equal(pieces[14].position.length(), 0); // Other microplates never move.
+    assert.ok(await split.setMode(true)); // Repeated click does not replay from zero.
+    assert.ok(Math.abs(radius() - .14) < 1e-7);
+    tick(500);
+    assert.ok(Math.abs(radius() - .28) < 1e-7);
+    assert.ok(camera.position.equals(openingCamera));
     split.selectPlate(14);
     assert.equal(selectedId, 14);
     assert.deepEqual(pieces.map((piece, index) => piece.visible ? index + 1 : 0).filter(Boolean), [14]);
@@ -334,6 +468,7 @@ test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and rep
     assert.equal(selectedId, null);
     assert.ok(pieces.every(piece => piece.visible));
     assert.equal($('plate-distance').disabled, false);
+    tick(1000);
     $('plate-micro').checked = false;
     $('plate-micro').dispatchEvent(new Event('change'));
     assert.equal(pieces[14].visible, false);
@@ -348,11 +483,57 @@ test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and rep
     setLang('en');
     assert.match($('plate-shell-labels').children[13].textContent, /Somalia Plate/);
     $('plate-assemble').dispatchEvent(new Event('click'));
-    assert.ok(pieces.every(piece => piece.position.length() === 0));
     assert.equal($('plate-distance').value, '0');
+    assert.ok(Math.abs(radius() - .28) < 1e-7); // No instantaneous collapse.
+    tick(400);
+    const mergingRadius = radius();
+    assert.ok(mergingRadius > 0 && mergingRadius < .28);
+    // Auxiliary controls must not snap the in-flight geometry to its target.
+    $('plate-texture').checked = true;
+    $('plate-texture').dispatchEvent(new Event('change'));
+    assert.equal(radius(), mergingRadius);
     $('plate-expand').dispatchEvent(new Event('click'));
+    assert.equal(radius(), mergingRadius);
+    tick(500);
+    assert.ok(radius() > mergingRadius && radius() < .28);
+    tick(500);
+    assert.ok(Math.abs(radius() - .28) < 1e-7);
+    $('plate-assemble').dispatchEvent(new Event('click'));
+    tick(1000);
+    assert.ok(pieces.every(piece => piece.position.length() === 0));
+    $('plate-expand').dispatchEvent(new Event('click'));
+    tick(500);
+    assert.ok(radius() > 0 && radius() < .28);
+    tick(500);
     assert.ok(Math.abs(pieces[13].position.length() - .28) < 1e-7);
-    await split.setMode(false);
+    $('plate-assemble').dispatchEvent(new Event('click'));
+    tick(200);
+    $('plate-distance').value = '47';
+    $('plate-distance').dispatchEvent(new Event('input'));
+    assert.ok(Math.abs(radius() - .47) < 1e-7);
+    tick(1500);
+    assert.ok(Math.abs(radius() - .47) < 1e-7);
+    const closing = split.setMode(false);
+    assert.equal(split.splitActive, true); // Keep rendering until pieces reassemble.
+    assert.equal(earthVisible, false);
+    assert.equal($('plate-shell-status').hidden, false);
+    assert.equal($('plate-distance').disabled, true);
+    assert.equal(split.setMode(false), closing);
+    tick(500);
+    const interruptedRadius = radius();
+    assert.ok(interruptedRadius > 0 && interruptedRadius < .47);
+    const closingCamera = camera.position.clone();
+    assert.ok(await split.setMode(true)); // Reverse a pending mode exit in place.
+    await closing;
+    assert.equal(radius(), interruptedRadius);
+    assert.equal($('plate-shell-status').hidden, true);
+    tick(1000);
+    assert.ok(Math.abs(radius() - .47) < 1e-7);
+    assert.ok(camera.position.equals(closingCamera));
+    const finalClose = split.setMode(false);
+    tick(1000);
+    await finalClose;
+    assert.ok(pieces.every(piece => piece.position.length() === 0));
     assert.equal(earthVisible, true);
     assert.equal(split.splitParent.visible, false);
     assert.equal($('plate-shell-settings').hidden, true);
@@ -376,12 +557,121 @@ test('actual split UI lazy-loads once, isolates Somalia, toggles helpers and rep
     escape();
     assert.equal(split.splitActive, false);
     assert.ok(await split.setMode(true));
+    tick(350);
+    const cancelledExit = split.setMode(false);
+    split.forceComplete(); // Switching to another feature must not wait for animation.
+    await cancelledExit;
+    assert.equal(split.splitActive, false);
+    assert.equal(split.splitParent.visible, false);
+    tick(2000);
+    assert.equal(earthVisible, true);
+    assert.ok(await split.setMode(true));
     split.reset();
     assert.equal(split.splitActive, false);
     assert.equal($('plate-distance').value, '28');
     assert.ok(['plate-texture', 'plate-names', 'plate-micro'].every(id => $(id).checked));
-    assert.equal(entered, 3);
-    assert.equal(left, 3);
+    reducedMotion = true;
+    assert.ok(await split.setMode(true));
+    assert.ok(Math.abs(radius() - .28) < 1e-7);
+    $('plate-assemble').dispatchEvent(new Event('click'));
+    assert.ok(pieces.every(piece => piece.position.length() === 0));
+    $('plate-expand').dispatchEvent(new Event('click'));
+    assert.ok(Math.abs(radius() - .28) < 1e-7);
+    await split.setMode(false);
+    assert.equal(split.splitActive, false);
+    assert.equal(earthVisible, true);
+    assert.equal(requests, 1);
+    assert.equal(textures, 2);
+    assert.equal(entered, 5);
+    assert.equal(left, 5);
+    reducedMotion = false;
+    const classicCamera = camera.position.clone(), classicTarget = controls.target.clone();
+    assert.ok(await split.toggleSplit());
+    assert.equal(split.splitActive, true);
+    assert.equal(split.shellActive, false);
+    assert.equal(earthVisible, true);
+    assert.equal(root.visible, false);
+    assert.equal($('plate-classic-controls').hidden, false);
+    assert.equal($('split-btn').dataset.i18n, 'p.mergePlates');
+    assert.equal($('plate-shell-settings').hidden, true);
+    const classicRoot = split.splitParent.children[1];
+    assert.equal(classicRoot.visible, true);
+    assert.equal(classicRoot.children.length, 14);
+    assert.equal(earthMat.uniforms.uOpacity.value, 1);
+    const classicRadius = () => classicRoot.children[13].position.length();
+    for (let i = 0; i < 28; i++) tick(1000 / 60);
+    assert.ok(classicRadius() > .6 && classicRadius() < 1.2);
+    assert.ok(earthMat.uniforms.uOpacity.value < .7 && earthMat.uniforms.uOpacity.value > .4);
+    assert.equal(boundaryGroup.visible, false);
+    const openingRadius = classicRadius();
+    await split.toggleSplit(); // Reverse at the current progress, as in the original.
+    assert.equal(classicRadius(), openingRadius);
+    for (let i = 0; i < 14; i++) tick(1000 / 60);
+    assert.ok(classicRadius() < openingRadius);
+    await split.toggleSplit();
+    for (let i = 0; i < 56; i++) tick(1000 / 60);
+    assert.ok(Math.abs(classicRadius() - 1.2) < 1e-7);
+    assert.equal(earthMat.uniforms.uOpacity.value, .4);
+    assert.ok(camera.position.equals(classicCamera));
+    assert.ok(controls.target.equals(classicTarget));
+    setLang('zh');
+    assert.match($('split-btn').textContent, /合并板块/);
+    assert.equal(classicRoot.children[13].children[2].scale.x, .4);
+    await split.toggleSplit();
+    for (let i = 0; i < 56; i++) tick(1000 / 60);
+    assert.equal(split.splitActive, false);
+    assert.equal(classicRoot.visible, false);
+    assert.equal(earthMat.uniforms.uOpacity.value, 1);
+    assert.equal($('split-btn').dataset.i18n, 'p.splitPlates');
+    assert.equal($('split-btn').attributes['aria-pressed'], 'false');
+    assert.ok(camera.position.equals(classicCamera));
+    assert.equal(requests, 1); // Both visualizations share the corrected geometry.
+    assert.equal(textures, 2); // Classic outlines do not load shell texture assets.
+    await split.toggleSplit();
+    for (let i = 0; i < 10; i++) tick(1000 / 60);
+    assert.ok(await split.setMode(true));
+    assert.equal(earthMat.uniforms.uOpacity.value, 1);
+    assert.equal(classicRoot.visible, false);
+    assert.equal(root.visible, true);
+    assert.equal(earthVisible, false);
+    assert.equal($('plate-classic-controls').hidden, true);
+    split.selectPlate(14);
+    assert.equal(selectedId, 14);
+    assert.deepEqual(pieces.map((piece, index) => piece.visible ? index + 1 : 0).filter(Boolean), [14]);
+    await split.toggleSplit();
+    assert.equal(root.visible, false);
+    assert.equal(classicRoot.visible, true);
+    assert.equal(earthVisible, true);
+    tick(16);
+    split.forceComplete();
+    assert.equal(earthMat.uniforms.uOpacity.value, 1);
+    assert.equal(split.splitActive, false);
+    assert.equal(split.splitParent.visible, false);
+    tick(2000);
+    assert.equal(classicRoot.visible, false);
+    const cancelledClassic = split.toggleSplit();
+    await split.toggleSplit(); // Cancel even a cached asynchronous activation.
+    assert.equal(await cancelledClassic, false);
+    assert.equal(split.splitActive, false);
+    assert.equal(earthMat.uniforms.uOpacity.value, 1);
+    reducedMotion = true;
+    await split.toggleSplit();
+    tick(16);
+    assert.ok(Math.abs(classicRadius() - 1.2) < 1e-7);
+    await split.toggleSplit();
+    tick(16);
+    assert.equal(split.splitActive, false);
+    assert.equal(earthMat.uniforms.uOpacity.value, 1);
+    $('split-btn').dispatchEvent(new Event('click'));
+    assert.equal(split.splitActive, true);
+    await split.toggleSplit();
+    assert.equal(split.splitActive, false);
+    assert.equal(entered, left);
+    classicRoot.traverse(object => {
+      object.geometry?.dispose();
+      object.material?.map?.dispose();
+      object.material?.dispose();
+    });
     root.traverse(object => {
       object.geometry?.dispose();
       object.material?.dispose();

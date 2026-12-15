@@ -153,10 +153,15 @@ function enterPlateShells(){
   ['tooltip', 'cluster-popup', 'upload-trigger'].forEach(id => { document.getElementById(id).style.display = 'none'; });
   document.body.style.cursor = 'default';
 }
-function leavePlateShells(){
+function leavePlateShells({ preserveView = false } = {}){
   if(!plateSceneSnapshot) return;
   const previous = plateSceneSnapshot;
   plateSceneSnapshot = null;
+  if(preserveView){
+    previous.camera.copy(camera.position);
+    previous.target.copy(controls.target);
+    previous.rotation = earth.rotation.y;
+  }
   clearTimeout(idleTimer);
   earth.visible = previous.earthVisible;
   earth.rotation.y = previous.rotation;
@@ -227,6 +232,7 @@ const sharedDeps = {
   getInteriorMode: () => interior ? interior.interiorMode : false,
   getMagneticMode: () => magneticMode,
   getSplitActive: () => split ? split.splitActive : false,
+  getShellActive: () => split ? split.shellActive : false,
   toggleInterior: () => interior && interior.toggleInterior(),
   toggleMagnetic,
   toggleSplit: () => split && split.toggleSplit(),

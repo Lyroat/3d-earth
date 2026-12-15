@@ -112,7 +112,8 @@ export async function init({ scene, TILT, resolution, allLineMats, lngLatToVec3 
     btn.append(dot,number,name);
     btn.addEventListener('click',e => {
       e.stopPropagation();
-      if(deps.getSplitActive()) { deps.selectSplitPlate(pl.id); return; }
+      if(deps.getShellActive()) { deps.selectSplitPlate(pl.id); return; }
+      if(deps.getSplitActive()) deps.forceCompleteSplit();
       highlightBtype=null;bGrid.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));
       if(highlightPlate===pl.id){clearPlateHighlight();return;}
       highlightPlate=pl.id;

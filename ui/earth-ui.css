@@ -25,6 +25,8 @@ body > canvas { position: fixed; inset: 0; touch-action: none; }
 .ep-sub-title { color: var(--obs-muted); padding: 0.4375rem 0 0.3125rem; font-size: 0.5625rem; letter-spacing: 0.0625rem; }
 .sp-scroll { max-height: 11.875rem; }
 .plate-mode-switch { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0.25rem; }
+#plate-classic-controls { margin-top: 0.5rem; }
+#plate-classic-controls #split-btn { width: 100%; justify-content: center; }
 #earth-panel .plate-mode-switch .chip { justify-content: center; text-align: center; padding-inline: 0.25rem; }
 #earth-panel .plate-mode-switch .chip[aria-pressed="true"] { border-color: #807159; }
 #plate-grid .chip { text-align: left; min-width: 0; gap: 0.4375rem; }

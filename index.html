@@ -62,6 +62,10 @@
         <button type="button" class="chip" data-plate-mode="shell" aria-pressed="false" data-i18n="p.shellMode" disabled>三维分块</button>
       </div>
       <p id="plate-shell-status" class="plate-note" role="status" aria-live="polite" hidden></p>
+      <div id="plate-classic-controls">
+        <button type="button" class="chip" id="split-btn" data-i18n="p.splitPlates" aria-pressed="false" disabled>🔄 拆分板块</button>
+        <p class="plate-note" data-i18n="p.classicNote">原版动效：彩色轮廓向外分离，地球渐隐；分离距离为夸张示意，不代表真实移动。</p>
+      </div>
       <div class="ep-sub-title" data-i18n="ui.plateNav">板块导航</div>
       <button type="button" id="plate-overview" class="chip" data-i18n="p.allPlates" hidden>查看全部板块</button>
       <div class="sp-grid sp-scroll" id="plate-grid"></div>
